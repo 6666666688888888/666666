@@ -1,0 +1,304 @@
+#include <graphics.h>
+#include <windows.h>
+#include <iostream>
+#include <stdio.h>
+#include <conio.h>
+#include <cstdio>
+#define Width 40 // 宽40格
+#define Height 30 // 高30格
+#define Size 20 // 格子大小：20
+int blocks[Width][Height] = {0}; // 用以表示所有方格
+char moveDir; // 表示运动方向
+char oldmove; // 旧的移动方向
+int fx, fy; // 食物坐标
+int addspeed = 15; // 控制初始速度
+int failure = 0; // 用以判断游戏是否失败，失败赋值为1
+int score = 0; // 记录分数
+int max = 0; // 记录最高分
+int k = 1; // 奖励机制初始值
+char num[20]; // 输出分数数组
+char best[20]; // 最高分数组
+void initGame();
+void show(); // 图像绘制更新显示函数
+void WithInput(); // 与输入有关的更新
+void WithoutInput(); // 与输入无关的更新
+void movesnake(); // 蛇的移动函数
+void readscore(); // 读取分数
+void writescore(); // 写入分数
+void ShowWord(); // 界面文字
+void drawmenu(); // 主菜单
+void gamestart(); // 开始游戏
+void seerule(); // 查看规则
+void back(); // 退出游戏
+int main() {
+   start:
+   drawmenu();
+   goto start;
+   return 0;
+}
+void initGame() {
+   int i;
+   initgraph(1000, 600); // 初始化绘图窗口
+   setbkcolor(CYAN); // 设置背景颜色
+   BeginBatchDraw(); // 批绘图功能
+   cleardevice(); // 清空绘图设备
+   setlinecolor(WHITE); // 划线颜色为白色
+   for (i = Size; i < Width * Size + 1; i += Size) {
+       line(i, 0, i, Height * Size); // 竖线
+   }
+   for (i = Size; i < Height * Size; i += Size) {
+       line(0, i, Width * Size, i); // 横线
+   }
+   moveDir = oldmove = 'd'; // 初始化默认蛇行进方向朝右
+   blocks[Width / 2][Height / 2] = 1; // 正中间画蛇头
+   for (i = 1; i < 4; i++) {
+       blocks[Width / 2 - i][Height / 2] = i + 1; // 在蛇头后方画蛇身
+   }
+   srand(time(0)); // 产生一个时间种子
+   fx = rand() % (Width - 1) + 1; // 随机数生成新食物坐标
+   fy = rand() % (Height - 1) + 1;
+}
+void show() {
+   cleardevice();
+   for (int i = 0; i < Width; i++) {
+       for (int j = 1; j < Height; j++) {
+           if (blocks[i][j] != 0) {
+               setfillcolor(HSVtoRGB(blocks[i][j] * 10, 0.9, 1)); // 更新蛇的颜色
+           } else {
+               setfillcolor(CYAN); // 更新为正常背景颜色
+           }
+           fillrectangle(i * Size, j * Size, (i + 1) * Size, (j + 1) * Size); // 填充
+       }
+   }
+   setfillcolor(LIGHTGREEN); // 食物颜色
+   fillrectangle(fx * Size, fy * Size, (fx + 1) * Size, (fy + 1) * Size);
+   ShowWord();
+   FlushBatchDraw(); // 批绘图输出
+}
+void ShowWord() {
+   if (failure) {
+       settextcolor(LIGHTRED); // 设置字体颜色
+       settextstyle(80, 0, _T("宋体")); // 设置字体样式
+       setbkmode(TRANSPARENT);
+       outtextxy(240, 220, "游戏失败");
+       settextstyle(40, 0, _T("宋体"));
+       sprintf(num, "%d", score); // 将int转换为char并存入num中
+       outtextxy(260, 360, "分数：");
+       outtextxy(380, 360, num);
+       outtextxy(260, 420, "点击R键重新开始");
+   } else {
+       settextcolor(BLACK); // 设置分数颜色
+       settextstyle(25, 0, _T("隶书")); // 设置字体样式
+       setbkmode(TRANSPARENT);
+       sprintf(num, "%d", score); // 将int转换为char并存入num中
+       outtextxy(860, 40, "分数：");
+       outtextxy(940, 42, num);
+       outtextxy(845, 73, "最高分：");
+       sprintf(best, "%d", max);
+       outtextxy(940, 75, best);
+   }
+}
+void readscore() {
+   FILE* fpread = fopen("score.txt", "r"); // 以只读的方式打开文件
+   if (fpread == NULL) {
+       return;
+   }
+   fscanf(fpread, "%d", &max);
+   fclose(fpread);
+}
+void writescore() {
+   FILE* fpWrite = fopen("score.txt", "w"); // 打开并写入文本文件
+   if (fpWrite == NULL) {
+       return;
+   }
+   fprintf(fpWrite, "%d", score);
+   fclose(fpWrite);
+}
+void WithInput() {
+   if (_kbhit() && failure == 0) {
+       char input = _getch();
+       if (input == 'a' || input == 's' || input == 'd' || input == 'w' || input == 'r') {
+           moveDir = input;
+           if (moveDir == 'a' && oldmove == 'd') {
+               moveDir = 'd';
+           } else if (moveDir == 's' && oldmove == 'w') {
+               moveDir = 'w';
+           } else if (moveDir == 'd' && oldmove == 'a') {
+               moveDir = 'a';
+           } else if (moveDir == 'w' && oldmove == 's') {
+               moveDir = 's';
+           } else {
+               oldmove = input;
+           }
+           movesnake();
+       }
+   }
+}
+void WithoutInput() {
+   if (failure) {
+       return;
+   }
+   static int speed = 1;
+   speed++;
+   if (speed == addspeed) {
+       movesnake();
+       speed = 1;
+   }
+}
+void movesnake() {
+   int i, j;
+   for (i = 0; i < Width; i++) {
+       for (j = 0; j < Height; j++) {
+           if (blocks[i][j] != 0) {
+               blocks[i][j]++;
+           }
+       }
+   }
+   int oldhx, oldhy, oldtx, oldty;
+   int tailblock = 0;
+   for (i = 0; i < Width; i++) {
+       for (j = 0; j < Height; j++) {
+           if (tailblock < blocks[i][j]) {
+               tailblock = blocks[i][j];
+               oldtx = i;
+               oldty = j;
+           }
+           if (blocks[i][j] == 2) {
+               oldhx = i;
+               oldhy = j;
+           }
+       }
+   }
+   int newhx = oldhx, newhy = oldhy;
+   switch (moveDir) {
+       case 'a':
+           newhx -= 1;
+           break;
+       case 's':
+           newhy += 1;
+           break;
+       case 'd':
+           newhx += 1;
+           break;
+       case 'w':
+           newhy -= 1;
+           break;
+   }
+   if (newhx >= Width || newhx < 0 || newhy >= Height || newhy < 0 || blocks[newhx][newhy] != 0) {
+       failure = 1;
+       return;
+   }
+   blocks[newhx][newhy] = 1;
+   if (newhx == fx && newhy == fy) {
+       score = score + k;
+       if (score % 2 == 0) {
+           k = k + 1;
+       }
+       if (score > max) {
+           writescore();
+       }
+       if (score) {
+           if (score % 2 == 0) {
+               addspeed--;
+           }
+       }
+       fx = rand() % (Width - 1) + 1;
+       fy = rand() % (Height - 1) + 1;
+   } else {
+       blocks[oldtx][oldty] = 0;
+   }
+}
+void drawmenu() {
+   MOUSEMSG m;
+   initgraph(600, 600);
+   setbkcolor(CYAN);
+   cleardevice();
+   setfillcolor(WHITE);
+   fillrectangle(140, 50, 460, 170);
+   fillrectangle(120, 220, 480, 350);
+   fillrectangle(100, 400, 500, 540);
+   settextcolor(BLACK);
+   settextstyle(50, 0, _T("楷体"));
+   setbkmode(TRANSPARENT);
+   outtextxy(200, 85, "开始游戏");
+   outtextxy(200, 260, "查看规则");
+   outtextxy(200, 445, "退出游戏");
+   while (1) {
+       m = GetMouseMsg();
+       if (m.x >= 140 && m.x <= 460 && m.y >= 50 && m.y <= 170) {
+           if (m.uMsg == WM_LBUTTONDOWN) {
+               gamestart();
+           }
+       } else if (m.x >= 120 && m.x <= 480 && m.y >= 220 && m.y <= 350) {
+           if (m.uMsg == WM_LBUTTONDOWN) {
+               seerule();
+           }
+       } else if (m.x >= 100 && m.x <= 500 && m.y >= 400 && m.y <= 540) {
+           if (m.uMsg == WM_LBUTTONDOWN) {
+               back();
+           }
+       }
+   }
+}
+void gamestart() {
+   failure = 0;
+   score = 0;
+   k = 1;
+   addspeed = 15;
+   for (int i = 0; i < Width; i++) {
+       for (int j = 0; j < Height; j++) {
+           blocks[i][j] = 0;
+       }
+   }
+   initGame();
+   readscore();
+   while (!failure) {
+       WithInput();
+       WithoutInput();
+       show();
+   }
+   while (failure) {
+       if (_kbhit()) {
+           char input = _getch();
+           if (input == 'r') {
+               closegraph();
+               drawmenu();
+               return;
+           }
+       }
+   }
+}
+void seerule() {
+   MOUSEMSG m;
+   readscore();
+   initgraph(600, 600);
+   setbkcolor(CYAN);
+   cleardevice();
+   setfillcolor(WHITE);
+   fillrectangle(100, 400, 500, 540);
+   settextcolor(BLACK);
+   settextstyle(50, 0, _T("楷体"));
+   setbkmode(TRANSPARENT);
+   outtextxy(200, 445, "返回菜单");
+   settextcolor(BLACK);
+   settextstyle(30, 0, _T("楷体"));
+   setbkmode(TRANSPARENT);
+   outtextxy(45, 30, "WASD控制蛇移动，长按方向键可加速移动");
+   outtextxy(45, 80, "碰到墙壁游戏失败");
+   outtextxy(45, 130, "吃的食物越多，分数奖励越高");
+   outtextxy(45, 180, "历史最高分：");
+   sprintf(best, "%d", max);
+   outtextxy(220, 180, best);
+   while (1) {
+       m = GetMouseMsg();
+       if (m.x >= 100 && m.x <= 500 && m.y >= 400 && m.y <= 540) {
+           if (m.uMsg == WM_LBUTTONDOWN) {
+               drawmenu();
+           }
+       }
+   }
+}
+void back() {
+   closegraph();
+   exit(0);
+}
